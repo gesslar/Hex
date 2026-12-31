@@ -9,9 +9,13 @@
     "vscode": "^1.116.0",
     "node": ">=24.11.0"
   },
+  "author": {
+    "name": "gesslar",
+    "url": "https://github.com/gesslar/Hex"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/gesslar/Hex"
+    "url": "git+https://github.com/gesslar/Hex.git"
   },
   "categories": [
     "Other",
