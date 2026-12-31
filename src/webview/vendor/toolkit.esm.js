@@ -1,4 +1,4 @@
-// @gesslar/toolkit v5.2.0 - ES module bundle
+// @gesslar/toolkit v6.0.6 - ES module bundle
 /**
  * @file Tantrum.js
  *
@@ -143,7 +143,7 @@ class Sass extends Error {
    * Creates a new Sass instance.
    *
    * @param {string} message - The error message
-   * @param {...unknown} [arg] - Additional arguments passed to parent Error constructor
+   * @param {...unknown} arg - Additional arguments passed to parent Error constructor
    */
   constructor(message, ...arg) {
     super(message, ...arg);
@@ -208,17 +208,15 @@ class Sass extends Error {
       );
     }
 
-    if(this.cause) {
+    if(this.cause && nerdMode) {
       if(typeof this.cause.report === "function") {
-        if(nerdMode) {
-          console.error(
-            "\n" +
-            `[error] Caused By`
-          );
-        }
+        console.error(
+          "\n" +
+          `[error] Caused By`
+        );
 
         this.cause.report(nerdMode, true);
-      } else if(nerdMode && this.cause.stack) {
+      } else if(this.cause.stack) {
         console.error();
         console.group();
         console.error(
@@ -561,26 +559,38 @@ class Util {
       Valid.type(supplied, "String", {allowEmpty: false});
       Valid.type(target, "String", {allowEmpty: false});
 
-      const suppliedSemver = supplied.split(".").filter(Boolean).map(Number).filter(e => !isNaN(e));
-      const targetSemver = target.split(".").filter(Boolean).map(Number).filter(e => !isNaN(e));
+      const {major: sMajor, minor: sMinor, patch: sPatch} =
+        this.semver.basic.exec(supplied)?.groups ?? {};
+      const {major: tMajor, minor: tMinor, patch: tPatch} =
+        this.semver.basic.exec(target)?.groups ?? {};
 
-      Valid.assert(suppliedSemver.length === 3, "Invalid format for supplied semver.");
-      Valid.assert(targetSemver.length === 3, "Invalid format for target semver.");
+      Valid.assert(Boolean(sMajor && sMinor && sPatch), "Invalid format for supplied semver.");
+      Valid.assert(Boolean(tMajor && tMinor && tPatch), "Invalid format for target semver.");
 
-      if(suppliedSemver[0] < targetSemver[0])
+      const isMajor = Number(sMajor);
+      const itMajor = Number(tMajor);
+      if(isMajor < itMajor)
         return false
 
-      if(suppliedSemver[0] === targetSemver[0]) {
-        if(suppliedSemver[1] < targetSemver[1])
+      if(isMajor === itMajor) {
+        const isMinor = Number(sMinor);
+        const itMinor = Number(tMinor);
+        if(isMinor < itMinor)
           return false
 
-        if(suppliedSemver[1] === targetSemver[1])
-          if(suppliedSemver[2] < targetSemver[2])
+        if(isMinor === itMinor) {
+          const isPatch = Number(sPatch);
+          const itPatch = Number(tPatch);
+          if(isPatch < itPatch)
             return false
+        }
       }
 
       return true
-    }
+    },
+
+    basic: /^(?<major>0|(?:[1-9]\d*))\.(?<minor>0|(?:[1-9]\d*))\.(?<patch>0|(?:[1-9]\d*))$/,
+    enhanced: /^(?<major>0|(?:[1-9]\d*))\.(?<minor>0|(?:[1-9]\d*))\.(?<patch>0|(?:[1-9]\d*))(?:-(?<prerelease>(?:0|(?:[1-9A-Za-z-][0-9A-Za-z-]*))(?:\.(?:0|(?:[1-9A-Za-z-][0-9A-Za-z-]*)))*))?(?:\+(?<build>(?:0|(?:[1-9A-Za-z-][0-9A-Za-z-]*))(?:\.(?:0|(?:[1-9A-Za-z-][0-9A-Za-z-]*)))*))?$/
   }
 }
 
@@ -590,6 +600,15 @@ class Util {
  * including arrays, unions, and options.
  */
 
+
+/**
+ * A single parsed entry of a type specification.
+ *
+ * @typedef {object} TypeSpecEntry
+ * @property {string} typeName - The capitalised type name (e.g., "String")
+ * @property {boolean} array - Whether the entry is an array type
+ * @property {number|false} mixed - The group number for an entry of a mixed array group such as "(string|number)[]", otherwise false
+ */
 
 /**
  * Type specification class for parsing and validating complex type definitions.
@@ -653,7 +672,7 @@ class TypeSpec {
   /**
    * Executes a provided function once for each type specification.
    *
-   * @param {function(unknown): void} callback - Function to execute for each spec
+   * @param {(spec: TypeSpecEntry, index: number, specs: ReadonlyArray<TypeSpecEntry>) => void} callback - Function to execute for each spec
    */
   forEach(callback) {
     this.#specs.forEach(callback);
@@ -662,7 +681,7 @@ class TypeSpec {
   /**
    * Tests whether all type specifications pass the provided test function.
    *
-   * @param {function(unknown): boolean} callback - Function to test each spec
+   * @param {(spec: TypeSpecEntry, index: number, specs: ReadonlyArray<TypeSpecEntry>) => unknown} callback - Function to test each spec
    * @returns {boolean} True if all specs pass the test
    */
   every(callback) {
@@ -672,7 +691,7 @@ class TypeSpec {
   /**
    * Tests whether at least one type specification passes the provided test function.
    *
-   * @param {function(unknown): boolean} callback - Function to test each spec
+   * @param {(spec: TypeSpecEntry, index: number, specs: ReadonlyArray<TypeSpecEntry>) => unknown} callback - Function to test each spec
    * @returns {boolean} True if at least one spec passes the test
    */
   some(callback) {
@@ -682,8 +701,8 @@ class TypeSpec {
   /**
    * Creates a new array with all type specifications that pass the provided test function.
    *
-   * @param {function(unknown): boolean} callback - Function to test each spec
-   * @returns {Array<unknown>} New array with filtered specs
+   * @param {(spec: TypeSpecEntry, index: number, specs: ReadonlyArray<TypeSpecEntry>) => unknown} callback - Function to test each spec
+   * @returns {Array<TypeSpecEntry>} New array with filtered specs
    */
   filter(callback) {
     return this.#specs.filter(callback)
@@ -692,8 +711,9 @@ class TypeSpec {
   /**
    * Creates a new array populated with the results of calling the provided function on every spec.
    *
-   * @param {function(unknown): unknown} callback - Function to call on each spec
-   * @returns {Array<unknown>} New array with mapped values
+   * @template T
+   * @param {(spec: TypeSpecEntry, index: number, specs: ReadonlyArray<TypeSpecEntry>) => T} callback - Function to call on each spec
+   * @returns {Array<T>} New array with mapped values
    */
   map(callback) {
     return this.#specs.map(callback)
@@ -702,9 +722,10 @@ class TypeSpec {
   /**
    * Executes a reducer function on each spec, resulting in a single output value.
    *
-   * @param {function(unknown, unknown): unknown} callback - Function to execute on each spec
-   * @param {unknown} initialValue - Initial value for the accumulator
-   * @returns {unknown} The final accumulated value
+   * @template T
+   * @param {(accumulator: T, spec: TypeSpecEntry, index: number, specs: ReadonlyArray<TypeSpecEntry>) => T} callback - Function to execute on each spec
+   * @param {T} initialValue - Initial value for the accumulator
+   * @returns {T} The final accumulated value
    */
   reduce(callback, initialValue) {
     return this.#specs.reduce(callback, initialValue)
@@ -713,8 +734,8 @@ class TypeSpec {
   /**
    * Returns the first type specification that satisfies the provided testing function.
    *
-   * @param {function(unknown): boolean} callback - Function to test each spec
-   * @returns {object|undefined} The first spec that matches, or undefined
+   * @param {(spec: TypeSpecEntry, index: number, specs: ReadonlyArray<TypeSpecEntry>) => unknown} callback - Function to test each spec
+   * @returns {TypeSpecEntry|undefined} The first spec that matches, or undefined
    */
   find(callback) {
     return this.#specs.find(callback)
@@ -852,7 +873,6 @@ class TypeSpec {
    * Parses a type specification string into individual type specs.
    * Handles union types separated by delimiters and array notation.
    *
-   * @private
    * @param {string} string - The type specification string to parse
    * @throws {Sass} If the type specification is invalid
    */
@@ -1971,7 +1991,7 @@ class Collection {
    * Maps an object using a transformer function
    *
    * @param {object} original The original object
-   * @param {function(unknown): unknown} transformer The transformer function
+   * @param {(key: string, value: unknown) => unknown} transformer The transformer function, called with each key and its value
    * @param {boolean} mutate Whether to mutate the original object
    * @returns {Promise<object>} The mapped object
    */
@@ -1994,7 +2014,7 @@ class Collection {
    * Allocates an object from a source array and a spec array or function.
    *
    * @param {Array<unknown>} source The source array
-   * @param {Array<unknown>|function(Array<unknown>): Promise<Array<unknown>>|Array<unknown>} spec The spec array or function
+   * @param {Array<unknown>|((arg0: Array<unknown>) => Promise<Array<unknown>>|Array<unknown>)} spec The spec array or function
    * @returns {Promise<object>} The allocated object
    */
   static async allocateObject(source, spec) {
