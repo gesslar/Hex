@@ -72,7 +72,8 @@
     "build": "node esbuild.config.js --production",
     "build:dev": "node esbuild.config.js",
     "build:watch": "node esbuild.config.js --watch",
-    "update": "npx npm-check-updates -u && npm install",
+    "check": "npx -y npm-check-updates",
+    "update": "npx -y npm-check-updates -u && npm install",
     "pr": "gt submit -p --ai",
     "lint": "eslint src/",
     "package": "node scripts/assure-clean-vsix-directory.mjs && npm run build && npx @vscode/vsce package --no-dependencies --skip-license -o vsix/",
@@ -97,5 +98,9 @@
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0"
+  },
+  "allowScripts": {
+    "@vscode/vsce-sign@2.1.1": true,
+    "esbuild@0.28.2": true
   }
 }
