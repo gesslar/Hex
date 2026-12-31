@@ -1,3 +1,8 @@
+# Quality control repository variables:
+#
+# PERFORM_LINTING [yes/no] - enable/disable linting (default: yes)
+# PERFORM_TESTING [yes/no] - enable/disable testing (default: yes)
+
 name: Quality
 
 on:
@@ -13,7 +18,3 @@ jobs:
     secrets: inherit
     permissions:
       contents: read
-    with:
-      package_manager: "auto"
-      perform_linting: "${{ vars.PERFORM_LINTING || 'yes' }}"
-      perform_testing: "${{ vars.PERFORM_TESTING || 'yes' }}"
